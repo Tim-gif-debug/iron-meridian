@@ -1,0 +1,21 @@
+{
+  "appId": "com.comicbookhistorians.ironmeridian",
+  "appName": "Iron Meridian",
+  "webDir": "docs",
+  "backgroundColor": "#070907",
+  "ios": {
+    "contentInset": "never",
+    "scrollEnabled": false,
+    "allowsLinkPreview": false,
+    "backgroundColor": "#070907",
+    "preferredContentMode": "mobile",
+    "limitsNavigationsToAppBoundDomains": false
+  },
+  "android": {
+    "backgroundColor": "#070907",
+    "allowMixedContent": false
+  },
+  "plugins": {
+    "StatusBar": { "overlaysWebView": true, "style": "DARK" }
+  }
+}

@@ -1,0 +1,71 @@
+# Codemagic cloud build for Iron Meridian (iOS App Store).
+# The repository holds the finished game (game.html), the iPhone setup scripts and this file, with no folders. The Xcode project is created fresh on every build,
+# so nothing here needs a Mac. Landscape only, full screen, iPhone target.
+workflows:
+  ios-app-store:
+    name: iOS App Store build
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    integrations:
+      app_store_connect: Codemagic            # the name of your App Store Connect key in Codemagic > Team integrations
+    environment:
+      vars:
+        BUNDLE_ID: com.comicbookhistorians.ironmeridian
+        APP_VERSION: "1.3.1"
+        MATURE: "0"                            # "0" is the 13+ build: no robbery in Open City, nobody in the city can be hurt by the player, police only arrest. "1" restores the 18+ version
+        OPEN_CITY: "0"                         # Open City free roam is left out of the App Store build. "1" puts it back on the Play screen
+      node: 22
+      xcode: latest
+    cache:
+      cache_paths:
+        - $HOME/signkey
+        - $HOME/.npm
+    scripts:
+      - name: Install dependencies
+        script: |
+          npm ci || npm install
+      - name: Put the game in place
+        script: |
+          # This repository holds the finished game as one file, game.html. Capacitor serves it from docs/index.html.
+          mkdir -p docs
+          cp game.html docs/index.html
+          test -f docs/index.html
+      - name: Create the iOS project
+        script: |
+          rm -rf ios
+          npx cap add ios
+          python3 patch_ios.py "$APP_VERSION" "$BUILD_NUMBER"
+          npx cap sync ios
+          # privacy manifest: the game collects nothing; saves use UserDefaults through Capacitor Preferences (reason CA92.1)
+          ruby add_privacy_manifest.rb || echo "Privacy manifest step skipped"
+      - name: Apply signing
+        script: |
+          set -e
+          keychain initialize
+          # One signing key is kept in the build cache so the same distribution certificate is reused on later builds.
+          # To share a certificate across your apps, add a team variable CERTIFICATE_PRIVATE_KEY and it is used instead.
+          mkdir -p "$HOME/signkey"
+          if [ -z "$CERTIFICATE_PRIVATE_KEY" ]; then
+            [ -f "$HOME/signkey/dist.pem" ] || ssh-keygen -t rsa -b 2048 -m PEM -f "$HOME/signkey/dist.pem" -q -N ""
+            export CERTIFICATE_PRIVATE_KEY="$(cat "$HOME/signkey/dist.pem")"
+          fi
+          if ! app-store-connect fetch-signing-files "$BUNDLE_ID" --type IOS_APP_STORE --create --strict-match-identifier --delete-stale-profiles; then
+            echo ""
+            echo "Signing stopped. If the log above mentions the distribution certificate limit, Apple allows only a few"
+            echo "distribution certificates per account. Revoke one you no longer use at developer.apple.com > Certificates,"
+            echo "then start this build again. Builds that are uploaded but not yet submitted for review can turn invalid"
+            echo "when their certificate is revoked, so pick one that no waiting build depends on."
+            exit 1
+          fi
+          keychain add-certificates
+          xcode-project use-profiles
+      - name: Build
+        script: |
+          xcode-project build-ipa --project ios/App/App.xcodeproj --scheme App
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: false
