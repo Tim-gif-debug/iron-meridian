@@ -41,21 +41,52 @@ workflows:
           ruby add_privacy_manifest.rb || echo "Privacy manifest step skipped"
       - name: Apply signing
         script: |
-          set -e
           keychain initialize
-          # One signing key is kept in the build cache so the same distribution certificate is reused on later builds.
-          # To share a certificate across your apps, add a team variable CERTIFICATE_PRIVATE_KEY and it is used instead.
+          if [ -z "$APP_STORE_CONNECT_KEY_IDENTIFIER" ] || [ -z "$APP_STORE_CONNECT_ISSUER_ID" ]; then
+            echo "==== Signing problem ===="
+            echo "Codemagic has no App Store Connect key for this build. In Codemagic > Team settings > Team integrations,"
+            echo "the App Store Connect key must be named exactly: Codemagic"
+            exit 1
+          fi
+          # The signing key is worked out from the App Store Connect key, so it is the same on every build.
+          # Codemagic then reuses the certificate it made the first time instead of asking Apple for a new one.
+          # A team variable CERTIFICATE_PRIVATE_KEY, if you ever add one, is used instead.
           mkdir -p "$HOME/signkey"
           if [ -z "$CERTIFICATE_PRIVATE_KEY" ]; then
-            [ -f "$HOME/signkey/dist.pem" ] || ssh-keygen -t rsa -b 2048 -m PEM -f "$HOME/signkey/dist.pem" -q -N ""
-            export CERTIFICATE_PRIVATE_KEY="$(cat "$HOME/signkey/dist.pem")"
+            python3 make_key.py > "$HOME/signkey/fixed.pem" || true
+            if grep -q "BEGIN RSA PRIVATE KEY" "$HOME/signkey/fixed.pem"; then
+              export CERTIFICATE_PRIVATE_KEY="$(cat "$HOME/signkey/fixed.pem")"
+            else
+              [ -f "$HOME/signkey/dist.pem" ] || ssh-keygen -t rsa -b 2048 -m PEM -f "$HOME/signkey/dist.pem" -q -N ""
+              export CERTIFICATE_PRIVATE_KEY="$(cat "$HOME/signkey/dist.pem")"
+            fi
           fi
-          if ! app-store-connect fetch-signing-files "$BUNDLE_ID" --type IOS_APP_STORE --create --strict-match-identifier --delete-stale-profiles; then
+          ok=0
+          for try in 1 2; do
+            if app-store-connect fetch-signing-files "$BUNDLE_ID" --type IOS_APP_STORE --create > /tmp/sign.log 2>&1; then ok=1; cat /tmp/sign.log; break; fi
+            cat /tmp/sign.log
+            echo "Signing try $try did not work, waiting 20 seconds"; sleep 20
+          done
+          if [ "$ok" != "1" ]; then
             echo ""
-            echo "Signing stopped. If the log above mentions the distribution certificate limit, Apple allows only a few"
-            echo "distribution certificates per account. Revoke one you no longer use at developer.apple.com > Certificates,"
-            echo "then start this build again. Builds that are uploaded but not yet submitted for review can turn invalid"
-            echo "when their certificate is revoked, so pick one that no waiting build depends on."
+            echo "==== Signing problem ===="
+            if grep -qiE "maximum|limit|already have a current" /tmp/sign.log; then
+              echo "Apple says the account has too many distribution certificates. Revoke an old Distribution certificate"
+              echo "at developer.apple.com > Certificates, then build again. This only has to happen once now."
+            elif grep -qiE "forbidden|not allowed|permission|403|unauthorized|401" /tmp/sign.log; then
+              echo "The App Store Connect key is not allowed to make certificates. At appstoreconnect.apple.com > Users and Access >"
+              echo "Integrations, make a new key with Admin access, then put it in Codemagic > Team integrations named Codemagic."
+            elif grep -qiE "agreement" /tmp/sign.log; then
+              echo "Apple needs you to accept a new agreement. Sign in at developer.apple.com and appstoreconnect.apple.com"
+              echo "and accept any agreement shown, then build again."
+            elif grep -qiE "identifier|bundle" /tmp/sign.log; then
+              echo "Apple did not accept the app ID $BUNDLE_ID. Check it is listed at developer.apple.com > Identifiers."
+            else
+              echo "See the lines above this box."
+            fi
+            echo "Certificates on the account now:"
+            app-store-connect certificates list --type DISTRIBUTION 2>&1 | grep -iE "name|expir|type" | head -20 || true
+            app-store-connect certificates list --type IOS_DISTRIBUTION 2>&1 | grep -iE "name|expir|type" | head -20 || true
             exit 1
           fi
           keychain add-certificates
