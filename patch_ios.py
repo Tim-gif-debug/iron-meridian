@@ -17,10 +17,10 @@ info['UISupportedInterfaceOrientations'] = land
 info['UISupportedInterfaceOrientations~ipad'] = land
 info['UIRequiresFullScreen'] = True
 info['UIStatusBarHidden'] = True
-info['UIViewControllerBasedStatusBarAppearance'] = True
+info['UIViewControllerBasedStatusBarAppearance'] = False      # the status bar stays hidden app-wide; no view controller override needed
 info['ITSAppUsesNonExemptEncryption'] = False
 info['LSApplicationCategoryType'] = 'public.app-category.action-games'
-info['CFBundleDisplayName'] = 'Iron Meridian'
+info['CFBundleDisplayName'] = 'Meridian Front'      # the name under the icon, matching the App Store name
 info['UIRequiredDeviceCapabilities'] = ['arm64']
 info['CADisableMinimumFrameDurationOnPhone'] = True          # lets the display run above 60 Hz where the web view allows it
 info['GCSupportsControllerUserInteraction'] = True
@@ -37,12 +37,9 @@ a = open(ad).read()
 if old in s and 'import Capacitor' in a:
     if 'class GameViewController' not in a:
         a += '''
-// Full-screen game presentation: the home indicator fades out and screen-edge system gestures need a second swipe.
+// Full-screen game presentation: screen-edge system gestures need a second swipe. Capacitor 8 owns the home-indicator setting.
 class GameViewController: CAPBridgeViewController {
-    override var prefersHomeIndicatorAutoHidden: Bool { return true }
     override var preferredScreenEdgesDeferringSystemGestures: UIRectEdge { return .all }
-    override var prefersStatusBarHidden: Bool { return true }
-    override var supportedInterfaceOrientations: UIInterfaceOrientationMask { return .landscape }
 }
 '''
         open(ad, 'w').write(a)
@@ -57,14 +54,15 @@ if os.path.exists(ls):
     t = open(ls).read(); t2 = t.replace('<color key="backgroundColor" systemColor="systemBackgroundColor"/>', '<color key="backgroundColor" red="0.027" green="0.035" blue="0.027" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>')
     open(ls, 'w').write(t2); ok('launch screen background' if t != t2 else 'launch screen (unchanged)')
 
-# --- Icon and splash art
+# --- Icon and splash art (found in resources/ in the full project, or next to this script in the no-folder App Store package)
+res = lambda f: next((c for c in (os.path.join('resources', f), f) if os.path.exists(c)), None)
 icons = os.path.join(APP, 'Assets.xcassets', 'AppIcon.appiconset'); splash = os.path.join(APP, 'Assets.xcassets', 'Splash.imageset')
-if os.path.exists(os.path.join(icons, 'AppIcon-512@2x.png')): shutil.copy('resources/icon.png', os.path.join(icons, 'AppIcon-512@2x.png')); ok('app icon')
+if os.path.exists(os.path.join(icons, 'AppIcon-512@2x.png')) and res('icon.png'): shutil.copy(res('icon.png'), os.path.join(icons, 'AppIcon-512@2x.png')); ok('app icon')
 else: skip('icon set layout changed')
 n = 0
-if os.path.isdir(splash):
+if os.path.isdir(splash) and res('splash.png'):
     for f in os.listdir(splash):
-        if f.endswith('.png'): shutil.copy('resources/splash.png', os.path.join(splash, f)); n += 1
+        if f.endswith('.png'): shutil.copy(res('splash.png'), os.path.join(splash, f)); n += 1
 ok('splash images: %d' % n) if n else skip('splash set layout changed')
 
 # --- Project settings: version, build number, iPhone only

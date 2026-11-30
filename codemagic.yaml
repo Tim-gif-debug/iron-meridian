@@ -32,6 +32,7 @@ workflows:
           test -f docs/index.html
       - name: Create the iOS project
         script: |
+          set -e
           rm -rf ios
           npx cap add ios
           python3 patch_ios.py "$APP_VERSION" "$BUILD_NUMBER"
@@ -61,7 +62,8 @@ workflows:
           xcode-project use-profiles
       - name: Build
         script: |
-          xcode-project build-ipa --project ios/App/App.xcodeproj --scheme App
+          # if Xcode fails, its error lines are printed last so they can be read at the bottom of this step
+          xcode-project build-ipa --project ios/App/App.xcodeproj --scheme App || { echo; echo "==== Xcode errors ===="; grep -h -E "error:|: error|BUILD FAILED|ARCHIVE FAILED" /tmp/xcodebuild_logs/*.log 2>/dev/null | sort -u | head -40; exit 1; }
     artifacts:
       - build/ios/ipa/*.ipa
       - /tmp/xcodebuild_logs/*.log
