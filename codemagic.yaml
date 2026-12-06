@@ -11,7 +11,7 @@ workflows:
     environment:
       vars:
         BUNDLE_ID: com.comicbookhistorians.ironmeridian
-        APP_VERSION: "1.3.1"
+        APP_VERSION: "1.4.1"
         MATURE: "0"                            # "0" is the 13+ build: no robbery in Open City, nobody in the city can be hurt by the player, police only arrest. "1" restores the 18+ version
         OPEN_CITY: "0"                         # Open City free roam is left out of the App Store build. "1" puts it back on the Play screen
       node: 22
@@ -26,10 +26,24 @@ workflows:
           npm ci || npm install
       - name: Put the game in place
         script: |
-          # This repository holds the finished game as one file, game.html. Capacitor serves it from docs/index.html.
+          # The finished game is one file. Capacitor serves it from docs/index.html.
+          # game.html.sha256 holds the checksum of the version to build. The file itself is either game.html, or, when it is too
+          # large for an upload route, the parts game.html.part-aa, -ab, ... which are joined here. Whichever matches the checksum is used.
           mkdir -p docs
-          cp game.html docs/index.html
-          test -f docs/index.html
+          sum() { shasum -a 256 "$1" | cut -d' ' -f1; }
+          WANT=""; if [ -f game.html.sha256 ]; then WANT=$(cut -d' ' -f1 game.html.sha256); fi
+          if [ -z "$WANT" ]; then
+            cp game.html docs/index.html
+          elif [ -f game.html ] && [ "$(sum game.html)" = "$WANT" ]; then
+            cp game.html docs/index.html; echo "Using game.html"
+          elif ls game.html.part-* >/dev/null 2>&1 && cat game.html.part-* > docs/index.html && [ "$(sum docs/index.html)" = "$WANT" ]; then
+            echo "Using the joined parts of game.html"
+          else
+            echo "==== Game file problem: neither game.html nor its joined parts match game.html.sha256. Upload the new game file (or all of its parts) together with game.html.sha256. ===="
+            ls -la game.html*; exit 1
+          fi
+          test -s docs/index.html
+          echo "Game file: $(wc -c < docs/index.html) bytes"
       - name: Create the iOS project
         script: |
           set -e
