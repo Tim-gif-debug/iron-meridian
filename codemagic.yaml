@@ -116,3 +116,57 @@ workflows:
       app_store_connect:
         auth: integration
         submit_to_testflight: false
+
+  android-play:
+    name: Android Google Play build (Meridian Front)
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      android_signing:
+        - uscb_upload_key
+      vars:
+        PACKAGE_NAME: com.comicbookhistorians.ironmeridian
+        ANDROID_APP_NAME: "Meridian Front"
+        ANDROID_ORIENTATION: sensorLandscape
+      node: 22
+      java: 21
+    scripts:
+      - name: Arrange files
+        script: |
+          rm -rf www assets android
+          mkdir -p www assets scripts
+          # The finished game is one file, game.html or its joined parts, matched against game.html.sha256.
+          mkdir -p docs
+          sum() { shasum -a 256 "$1" | cut -d' ' -f1; }
+          WANT=""; if [ -f game.html.sha256 ]; then WANT=$(cut -d' ' -f1 game.html.sha256); fi
+          if [ -z "$WANT" ]; then
+            cp game.html docs/index.html
+          elif [ -f game.html ] && [ "$(sum game.html)" = "$WANT" ]; then
+            cp game.html docs/index.html
+          elif ls game.html.part-* >/dev/null 2>&1 && cat game.html.part-* > docs/index.html && [ "$(sum docs/index.html)" = "$WANT" ]; then
+            echo "Using the joined parts of game.html"
+          else
+            echo "Game file does not match game.html.sha256"; exit 1
+          fi
+          test -s docs/index.html
+          cp icon.png assets/icon.png
+          cp splash.png assets/splash.png
+          cp splash.png assets/splash-dark.png
+          curl -fsSL https://raw.githubusercontent.com/Tim-gif-debug/uscb-game/android/scripts/android-postadd.js -o scripts/android-postadd.js
+      - name: Install dependencies
+        script: |
+          npm ci || npm install
+          npm install --no-save @capacitor/assets@^3.0.5
+      - name: Create the Android project
+        script: |
+          npx cap add android
+          node scripts/android-postadd.js
+          npx capacitor-assets generate --android
+          npx cap sync android
+          echo "sdk.dir=$ANDROID_SDK_ROOT" > android/local.properties
+      - name: Build the signed app bundle
+        script: |
+          cd android
+          ./gradlew bundleRelease -PversionCode=$BUILD_NUMBER -PversionName=1.0.$BUILD_NUMBER
+    artifacts:
+      - android/app/build/outputs/**/*.aab
