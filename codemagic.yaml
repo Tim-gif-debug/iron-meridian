@@ -160,7 +160,7 @@ workflows:
       - name: Create the Android project
         script: |
           npx cap add android
-          node scripts/android-postadd.js
+          cp scripts/android-postadd.js scripts/android-postadd.cjs && node scripts/android-postadd.cjs
           npx capacitor-assets generate --android
           npx cap sync android
           echo "sdk.dir=$ANDROID_SDK_ROOT" > android/local.properties
