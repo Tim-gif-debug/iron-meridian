@@ -1,8 +1,8 @@
-# Privacy policy for Iron Meridian
+# Privacy policy for Meridian Front
 
-Last updated 28 November 2026.
+Last updated 23 December 2026.
 
-Iron Meridian does not collect, store off the device, share or sell any information about the people who play it.
+Meridian Front does not collect, store off the device, share or sell any information about the people who play it.
 
 ## What the game does
 - It runs entirely on the phone. Every mode is played against computer-controlled soldiers.
