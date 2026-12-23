@@ -1,6 +1,6 @@
-# Iron Meridian support
+# Meridian Front support
 
-Iron Meridian is a single-player military first-person shooter for iPhone. Everything is played against bots on the phone itself. No data is collected and the game works offline.
+Meridian Front is a single-player military first-person shooter for iPhone. Everything is played against bots on the phone itself. No data is collected and the game works offline.
 
 ## Contact
 Email: comicbookhistorians@gmail.com. Please include the iPhone model, the iOS version and what was on screen when the problem happened.
